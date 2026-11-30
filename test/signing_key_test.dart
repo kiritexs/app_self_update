@@ -283,11 +283,11 @@ void main() {
       expect(short.exitCode, 1);
       expect('${short.stderr}', contains('8 characters'));
 
-      final arabic = await sign([
-        'new-key',
-        '--key',
-        '${dir.path}/b.key',
-      ], passphrase: '\u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u0627');
+      final arabic = await sign(
+        ['new-key', '--key', '${dir.path}/b.key'],
+        passphrase:
+            '\u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u0627',
+      );
       expect(arabic.exitCode, 1);
       expect('${arabic.stderr}', contains('English keyboard'));
       expect(File('${dir.path}/a.key').existsSync(), isFalse);
