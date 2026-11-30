@@ -2,7 +2,9 @@
 
 ## 0.1.0
 
-- First release.
+- First release. Installs by itself on Windows (a per-user Inno Setup
+  install); on macOS and Linux it hands the checked file to the person, and
+  on Android it only tells the app. Android's installer is next (0.2).
 - `AppSelfUpdate`: check, download, install and confirm in a few lines,
   with defaults for every part; `AppSelfUpdate.github` reads a
   repository's releases.

@@ -6,8 +6,16 @@ no paid certificate.
 It picks the right release for this computer from GitHub (or your own
 source), checks the file's Ed25519 signature against keys your app ships,
 downloads it with resume, checks its size and SHA-256, and installs it:
-silently on Windows today, with Linux, macOS and Android to follow. It shows
+silently on Windows today, with Android, Linux and macOS to follow. It shows
 no UI: your app keeps its own notice, buttons and timing.
+
+> **What 0.1.0 handles.** Checking, signature, download and checks work on
+> Windows, macOS, Linux and Android. **Installing by itself works on Windows
+> only** (a per-user Inno Setup install, tested on real machines). Elsewhere
+> it hands the checked file to the person (macOS opens the `.dmg`, Linux
+> opens its folder) or, on Android, only tells your app an update is there.
+> Android's installer comes next; Linux and macOS follow once they can be
+> tested on real machines. See "Platform support" and "Roadmap".
 
 ## When to use it
 
@@ -35,9 +43,9 @@ work together (see "Use together").
 | | Finds, verifies, downloads | Installs by itself |
 |---|---|---|
 | Windows | yes | yes: a per-user Inno Setup installer, silent |
-| Linux | yes | not yet (0.2); hands the file to the person meanwhile |
-| macOS | yes | not yet (0.3); opens the `.dmg` for the person meanwhile |
-| Android (sideloaded) | yes | not yet (0.4) |
+| Android (sideloaded) | yes | not yet (next: 0.2); notify meanwhile |
+| Linux | yes | not yet; hands the file to the person meanwhile |
+| macOS | yes | not yet; opens the `.dmg` for the person meanwhile |
 | iOS, web | no | never: neither allows an app to install itself |
 | Store or package-manager installs | — | never: `readiness()` says `InstallUnsupported` |
 
@@ -361,12 +369,12 @@ from a browser warns.
 
 ## Roadmap
 
-- 0.2: portable zip, Linux tarball and AppImage installs (a folder swap
-  with put-back, the old copy kept until the new one starts).
-- 0.3: macOS: the `.app` swapped from the `.dmg`, once tested without a paid
-  certificate.
-- 0.4: Android: `PackageInstaller`, with no tap on Android 12+. For apps
+- 0.2: Android: `PackageInstaller`, with no tap on Android 12+. For apps
   outside Google Play only (Play forbids self-updating).
+- Then, once each can be tested on real machines: portable zip, Linux
+  tarball and AppImage installs (a folder swap with put-back, the old copy
+  kept until the new one starts); macOS, the `.app` swapped from the
+  `.dmg`, tested without a paid certificate.
 
 ## License
 
