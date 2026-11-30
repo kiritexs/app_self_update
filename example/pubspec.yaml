@@ -1,0 +1,27 @@
+name: app_self_update_example
+description: "A Windows app that updates itself from GitHub Releases: remote_update_gate tells, app_self_update installs."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  app_self_update:
+    path: ../
+  material_ui: ^1.11.0
+  package_info_plus: ^9.0.0
+  path: ^1.9.1
+  path_provider: ^2.1.0
+  remote_update_gate: ^0.1.1
+  steadfast_downloader: ^0.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

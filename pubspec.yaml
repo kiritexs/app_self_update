@@ -1,0 +1,32 @@
+name: app_self_update
+description: >-
+  Signed self-updates for Flutter apps outside the stores: picks the release for this computer, checks its Ed25519 signature, downloads with resume, installs silently.
+version: 0.1.0
+homepage: https://kiritex.com
+repository: https://github.com/kiritexs/app_self_update
+issue_tracker: https://github.com/kiritexs/app_self_update/issues
+topics:
+  - update
+  - auto-update
+  - desktop
+  - ed25519
+  - installer
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.38.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  crypto: ^3.0.6
+  cryptography: ^2.9.0
+  http: ^1.6.0
+  path: ^1.9.1
+  path_provider: ^2.1.0
+  steadfast_downloader: ^0.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

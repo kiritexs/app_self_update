@@ -1,0 +1,7 @@
+{
+  "GITHUB_OWNER": "your-name",
+  "GITHUB_REPO": "self-update-test",
+  "APP_ID": "self_update_example",
+  "PUBLIC_KEYS": "<main public key, base64>,<backup public key, base64>",
+  "INSTALLER_PATTERN": "SelfUpdateExample-Setup-*.exe"
+}

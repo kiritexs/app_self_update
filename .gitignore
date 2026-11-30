@@ -1,0 +1,10 @@
+.dart_tool/
+/build/
+/coverage/
+/pubspec.lock
+/pubspec_overrides.yaml
+*.iml
+.idea/
+# Signing keys never go in the repository.
+*.key
+/release/
