@@ -213,7 +213,12 @@ class LinuxFolderInstaller implements UpdateInstaller {
 
   /// The new version runs: the old folder goes, with anything left staged.
   @override
-  Future<void> confirmStarted() => _clearStaging(appFolder);
+  Future<void> confirmStarted() {
+    // This version is the one that asked for the swap: nothing is in
+    // flight, so the old folder goes.
+    forgetSwap(appFolder);
+    return _clearStaging(appFolder);
+  }
 
   Future<void> _clearStaging(String target) async {
     if (swapStarted(target)) return;
@@ -388,7 +393,9 @@ class AppImageInstaller implements UpdateInstaller {
   @override
   Future<void> confirmStarted() async {
     final target = appImage;
-    if (target == null || swapStarted(target)) return;
+    if (target == null) return;
+    // This version is the one that asked for the swap (see above).
+    forgetSwap(target);
     await removeLeftover(target, oldPathFor(target));
     await removeLeftover(target, stagedPathFor(target));
   }

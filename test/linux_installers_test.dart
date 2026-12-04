@@ -324,6 +324,20 @@ void main() {
       expect(started, isEmpty);
     });
 
+    test('after an install here, the new version still clears up', () async {
+      // The swap guard must not outlive the version that asked for it:
+      // confirmStarted runs in the new version, and the old folder goes.
+      final appFolder = p.dirname(exe);
+      final file = release();
+      await installer().install(file, _entryFor(file, 'linux-x64'));
+      Directory(oldPathFor(appFolder)).createSync();
+
+      await installer().confirmStarted();
+
+      expect(Directory(oldPathFor(appFolder)).existsSync(), isFalse);
+      expect(Directory(stagedPathFor(appFolder)).existsSync(), isFalse);
+    });
+
     test('once the new version runs, the old folder goes', () async {
       final appFolder = p.dirname(exe);
       Directory(oldPathFor(appFolder)).createSync();

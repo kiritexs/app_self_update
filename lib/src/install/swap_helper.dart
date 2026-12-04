@@ -104,6 +104,11 @@ final _swapsStarted = <String>{};
 /// Whether this process has started a swap of [target].
 bool swapStarted(String target) => _swapsStarted.contains(p.normalize(target));
 
+/// Forgets a swap of [target] this process started: the version that asked
+/// for it is the one running now, so nothing is still in flight. Called
+/// from `confirmStarted`, where the old copy is removed.
+void forgetSwap(String target) => _swapsStarted.remove(p.normalize(target));
+
 /// Removes a lock a helper left behind when it was killed (older than two
 /// minutes: a live helper holds it for seconds).
 Future<void> removeStaleLock(String target, {DateTime? now}) async {

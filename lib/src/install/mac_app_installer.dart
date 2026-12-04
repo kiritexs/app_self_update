@@ -178,7 +178,11 @@ class MacAppInstaller implements UpdateInstaller {
   @override
   Future<void> confirmStarted() async {
     final app = appBundle;
-    if (app != null) await _clear(app);
+    if (app == null) return;
+    // This version is the one that asked for the swap: nothing is in
+    // flight, so the old bundle goes.
+    forgetSwap(app);
+    await _clear(app);
   }
 
   Future<void> _clear(String app) async {

@@ -257,6 +257,17 @@ void main() {
     });
   });
 
+  test('after an install here, the new version still clears up', () async {
+    // The swap guard must not outlive the version that asked for it.
+    await installer().install(dmg, entry);
+    Directory(oldPathFor(app)).createSync(recursive: true);
+
+    await installer().confirmStarted();
+
+    expect(Directory(oldPathFor(app)).existsSync(), isFalse);
+    expect(Directory(stagedPathFor(app)).existsSync(), isFalse);
+  });
+
   test('once the new version runs, the old bundle goes', () async {
     File('${oldPathFor(app)}/Contents/MacOS/Example')
       ..createSync(recursive: true)
