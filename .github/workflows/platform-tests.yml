@@ -32,4 +32,8 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --config-only
-          cd android && sh ./gradlew :app_self_update:testDebugUnitTest
+          cd android
+          # Committed from Windows, so without its executable bit, and it
+          # is a bash script: Ubuntu's `sh` is dash and can't read it.
+          chmod +x gradlew
+          ./gradlew :app_self_update:testDebugUnitTest
