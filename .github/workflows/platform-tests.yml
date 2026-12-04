@@ -1,0 +1,35 @@
+name: Platform tests
+
+# Run by hand only (Actions > Platform tests > Run workflow): the whole
+# suite on Linux and macOS, including the installers against the real
+# system (test/real_os), which Windows skips.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test -r expanded
+      - name: Android plugin unit tests (Kotlin)
+        if: runner.os == 'Linux'
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter build apk --config-only
+          cd android && sh ./gradlew :app_self_update:testDebugUnitTest
