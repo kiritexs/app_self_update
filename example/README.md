@@ -12,6 +12,12 @@ packages together:
 The home page shows the version, whether this copy can update itself, and a
 log of both packages, so a failed step says where it stopped.
 
+The `android/` folder hosts the package's Android side for building it and
+running its Kotlin unit tests (`cd android`, then
+`gradlew :app_self_update:testDebugUnitTest`); the walkthrough below is
+Windows'. Android's setup is in the package README ("Android"), and Linux
+and macOS are covered by `test/real_os` in the package.
+
 ## Try a real update
 
 You need Flutter, [Inno Setup 6](https://jrsoftware.org/isinfo.php), the

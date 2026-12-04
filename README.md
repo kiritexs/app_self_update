@@ -5,17 +5,15 @@ no paid certificate.
 
 It picks the right release for this computer from GitHub (or your own
 source), checks the file's Ed25519 signature against keys your app ships,
-downloads it with resume, checks its size and SHA-256, and installs it:
-silently on Windows today, with Android, Linux and macOS to follow. It shows
-no UI: your app keeps its own notice, buttons and timing.
+downloads it with resume, checks its size and SHA-256, and installs it by
+itself on Windows, Android, Linux and macOS. It shows no UI: your app keeps
+its own notice, buttons and timing.
 
-> **What 0.1.0 handles.** Checking, signature, download and checks work on
-> Windows, macOS, Linux and Android. **Installing by itself works on Windows
-> only** (a per-user Inno Setup install, tested on real machines). Elsewhere
-> it hands the checked file to the person (macOS opens the `.dmg`, Linux
-> opens its folder) or, on Android, only tells your app an update is there.
-> Android's installer comes next; Linux and macOS follow once they can be
-> tested on real machines. See "Platform support" and "Roadmap".
+> **What it handles.** Each platform has its own way in (see "Platform
+> support"): a per-user Inno Setup installer on Windows, the APK on Android
+> (no tap on Android 12+ when unattended), a `.tar.gz` folder install or an
+> AppImage on Linux, the `.app` from a `.dmg` on macOS. Anything a store or
+> a package manager installed is left to it: `readiness()` says so.
 
 ## When to use it
 
@@ -43,9 +41,9 @@ work together (see "Use together").
 | | Finds, verifies, downloads | Installs by itself |
 |---|---|---|
 | Windows | yes | yes: a per-user Inno Setup installer, silent |
-| Android (sideloaded) | yes | not yet (next: 0.2); notify meanwhile |
-| Linux | yes | not yet; hands the file to the person meanwhile |
-| macOS | yes | not yet; opens the `.dmg` for the person meanwhile |
+| Android (sideloaded) | yes | yes: no tap on Android 12+ when unattended, Android's own box otherwise (see "Android") |
+| Linux | yes | yes: a folder install from a `.tar.gz`, or an AppImage (see "Linux") |
+| macOS | yes | yes: the `.app` from a `.dmg`, no paid certificate needed (see "macOS") |
 | iOS, web | no | never: neither allows an app to install itself |
 | Store or package-manager installs | — | never: `readiness()` says `InstallUnsupported` |
 
@@ -94,6 +92,12 @@ try {
 if (update == null) return;             // up to date
 
 // Show your own notice; when the person agrees:
+if (await updater.readiness() is InstallUnsupported) {
+  // A store's, a package manager's, a copy run from a disk image: nothing
+  // to download, the release page instead.
+  await updater.openManually(update);
+  return;
+}
 try {
   final file = await updater.download(
     update,
@@ -270,6 +274,130 @@ act on it; it only removes it from the notes it hands you.
 The [example](example/) is a Windows app built this way, with an Inno Setup
 script and the steps to try a real update from a test repository.
 
+## Android
+
+For apps installed **outside Google Play** (an APK from your site or
+GitHub). Google Play forbids an app updating itself, so `readiness()` says
+`InstallUnsupported` for an app Play installed.
+
+Declare the two install permissions in your app's
+`android/app/src/main/AndroidManifest.xml` (the package doesn't merge them,
+so a Play build of the same app never carries them):
+
+```xml
+<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+<!-- Only for the optional notices (Android 13+ asks at runtime): -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+```
+
+- **The first time**, Android asks the person to allow "Install unknown
+  apps" for your app: `readiness()` is `InstallNeedsPermission` and
+  `openSettings()` opens that page.
+- **`InstallMode.now`** (the person tapped Update): Android's own box opens,
+  and offers to open the new version once it's installed.
+- **`InstallMode.onQuit`** (unattended, say while your app is in the
+  background): no tap on Android 12+, when the new APK targets a recent
+  enough SDK (Android 12 needs 29, 13 needs 30, 14 needs 31, 15 needs 33,
+  16 needs 34, and the floor rises each year). Older Android, Samsung's Auto
+  Blocker and some phones ask anyway: `results` then says
+  `InstallOutcome.waitingForPerson`, and `reopenPending()` opens the box.
+  Xiaomi's MIUI and HyperOS refuse it outright ("Permission denied"):
+  `results` says `InstallOutcome.failed` (its reason starts "refused without
+  asking"), and the "ready" notice opens your app, where installing with
+  `InstallMode.now` shows Android's box.
+- **Android ends your app** while it replaces it, and doesn't reopen it.
+  Give the installer notices so the person can (the "updated" notice shows
+  even on phones that hold back `MY_PACKAGE_REPLACED`, such as Xiaomi's
+  without Autostart):
+
+```dart
+final updater = AppSelfUpdate.github(
+  // …
+  installer: Platform.isAndroid
+      ? AndroidApkInstaller(
+          notices: () => AndroidUpdateNotices(
+            channelName: l10n.updatesChannel,
+            readyTitle: l10n.updateReady,     // Android wants its box tapped
+            readyText: l10n.tapToInstall,
+            updatedTitle: l10n.appUpdated,    // after the update: opens the app
+          ),
+        )
+      : null,
+);
+```
+
+- **Releases**: one APK per processor (`android-arm64-v8a`,
+  `android-armeabi-v7a`, `android-x86_64`) and/or a universal one
+  (`android`); `currentTargets()` tries this processor's first. Give every
+  APK the same `versionCode`, or a later universal one is refused as a
+  downgrade.
+- **Signing**: Android installs an update only when it's signed with the
+  same key as the installed app. The package checks the APK is your app's
+  (its package name) before Android's own checks.
+- **Developer verification** (Google, 2026–2027): on devices where it
+  applies, an app whose package isn't registered can only be updated with
+  the person's "advanced flow" or adb. Register your package.
+
+## Linux
+
+Two kinds of install update themselves; anything else (a `.deb`, `.rpm`,
+Flatpak, Snap, or a copy under `/usr` or `/opt` the person can't write) is
+`InstallUnsupported`: its package manager updates it.
+
+- **A folder install** (`LinuxFolderInstaller`): your app runs from a folder
+  the person can write, such as `~/.local/share/my_app/app` put there by
+  your own install script. Release a `.tar.gz` (target `linux-x64`,
+  `linux-arm64`) holding a folder with your Flutter bundle: an executable
+  named like the one that runs, beside `lib/` and `data/` (anything else
+  you ship goes along). While your app runs, the tarball is checked (no
+  absolute paths, no `..`, no links leaving the folder, size caps) and
+  unpacked beside the app's folder; once your app has quit, a small helper
+  swaps the folders, puts the old one back if that fails, and reopens the
+  app. The path doesn't change, so `.desktop` files and autostart entries
+  keep working. A build folder (`build/linux/…`) never updates itself.
+- **An AppImage** (`AppImageInstaller`): `$APPIMAGE` is replaced by the new
+  one. Release it under its own target (`linux-x64-appimage`, …):
+  `currentTargets()` gives those on an AppImage, so a tarball is never
+  swapped in for one. Keep the file name the same between versions (the
+  package does), so launchers that integrated it keep working.
+
+The old copy stays beside the new one (`.<name>.old`) until the new version
+calls `confirmStart()`. Your app's single-instance lock, if it has one, is
+fine: the helper waits for the old process to end before reopening.
+
+Install with `InstallMode.onQuit` when the person quits your app, never as
+the session ends (logout, shutdown): the system may end the helper between
+its two moves, and the app would then only be found at `.<name>.old`.
+
+## macOS
+
+`MacAppInstaller` replaces your `.app` with the one in the release's `.dmg`
+(targets `macos-arm64`, `macos-x64`, `macos-universal`), **without a paid
+Developer ID**:
+
+- A file your app downloads itself carries no quarantine, so Gatekeeper
+  lets an ad-hoc signed app (Flutter's default signing) swapped in open
+  without a word. The copy is made with `ditto --noqtn` and checked with
+  `codesign --verify --deep --strict` before anything is swapped.
+- The `.dmg` must hold an `.app` with the same name and the same
+  `CFBundleIdentifier` as the running one.
+- **Turn App Sandbox off** (`com.apple.security.app-sandbox` false in
+  `macos/Runner/Release.entitlements`): a sandboxed app can't replace
+  itself. With the hardened runtime and an ad-hoc signature, also set
+  `com.apple.security.cs.disable-library-validation`, or the swapped app
+  can't load its frameworks.
+- Not for an app run from the disk image itself, one macOS translocated
+  (opened from Downloads without being moved: the person moves it to
+  Applications), one from the Mac App Store, or one owned by another user
+  (an admin copy in /Applications): those are `InstallUnsupported`.
+- Without a stable signing identity, macOS treats each update as a new app
+  for its privacy permissions: the person may be asked again (microphone,
+  notifications, …). A Developer ID avoids that.
+- Your app's quit must really end it (not close to the menu bar): the
+  helper waits for the process to end, then reopens the app with `open`.
+- As on Linux, never install as the session ends (logout, shutdown).
+
 ## Inno Setup (Windows)
 
 The installer must:
@@ -345,6 +473,13 @@ An installer the app downloads itself carries no Mark-of-the-Web, so
 SmartScreen shouldn't interrupt a silent update; only the first install
 from a browser warns.
 
+Make sure your app's quit ends cleanly. A crash as it quits doesn't break an
+update, but slows it: Windows Error Reporting keeps a crashed process alive
+for about 12 seconds, and the installer waits for it. One app quitting with
+`window_manager`'s `destroy()` and Flutter's stock runner crashed in
+`flutter_windows.dll` on every quit; destroying the window explicitly after
+the runner's message loop, instead of leaving it to destructors, fixed it.
+
 ## Security
 
 - **Checked before a byte is downloaded**: the signature. **Before the file
@@ -369,12 +504,8 @@ from a browser warns.
 
 ## Roadmap
 
-- 0.2: Android: `PackageInstaller`, with no tap on Android 12+. For apps
-  outside Google Play only (Play forbids self-updating).
-- Then, once each can be tested on real machines: portable zip, Linux
-  tarball and AppImage installs (a folder swap with put-back, the old copy
-  kept until the new one starts); macOS, the `.app` swapped from the
-  `.dmg`, tested without a paid certificate.
+- A portable zip on Windows (unpack and swap, as on Linux).
+- A `.zip`-ed `.app` on macOS, beside the `.dmg`.
 
 ## License
 

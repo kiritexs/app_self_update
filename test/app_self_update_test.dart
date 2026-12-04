@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -88,8 +89,11 @@ class _Installer implements UpdateInstaller {
   @override
   Future<bool> reopenPending() async => false;
 
+  /// What the installer reports back (Android's, say).
+  final outcomes = StreamController<InstallResult>.broadcast();
+
   @override
-  Stream<InstallResult> get results => const Stream.empty();
+  Stream<InstallResult> get results => outcomes.stream;
 
   @override
   Future<void> confirmStarted() async => confirmed++;
@@ -469,5 +473,39 @@ void main() {
     expect(check, isA<StartFailed>());
     expect(file.existsSync(), isTrue);
     expect(note.existsSync(), isFalse);
+  });
+
+  test('the person cancelling the system\'s box forgets the note', () async {
+    final installer = _Installer();
+    final app = updater(installer: installer);
+    final update = (await app.check())!;
+    final file = await app.download(update);
+    await app.install(update, file);
+    expect(store.pending, isNotNull);
+
+    installer.outcomes.add(
+      const InstallResult(InstallOutcome.waitingForPerson),
+    );
+    await pumpEventQueue();
+    expect(store.pending, isNotNull);
+    installer.outcomes.add(const InstallResult(InstallOutcome.cancelled));
+    await pumpEventQueue();
+
+    expect(store.pending, isNull);
+  });
+
+  test('a failed install stays noted for the next start', () async {
+    final installer = _Installer();
+    final app = updater(installer: installer);
+    final update = (await app.check())!;
+    final file = await app.download(update);
+    await app.install(update, file);
+
+    installer.outcomes.add(
+      const InstallResult(InstallOutcome.failed, reason: 'incompatible'),
+    );
+    await pumpEventQueue();
+
+    expect(store.pending?.version, '1.3.0');
   });
 }

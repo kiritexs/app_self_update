@@ -74,8 +74,23 @@ void main() {
 
     test('AppImage, Flatpak and Snap', () {
       expect(
-        linux('/tmp/.mount_x/app', env: {'APPIMAGE': '/home/me/App.AppImage'}),
+        linux(
+          '/tmp/.mount_x/app',
+          env: {'APPIMAGE': '/home/me/App.AppImage', 'APPDIR': '/tmp/.mount_x'},
+        ),
         InstallKind.appImage,
+      );
+      // Inherited from another AppImage (a terminal): not this app's.
+      expect(
+        linux(
+          '/home/me/.local/share/app/app',
+          env: {
+            'APPIMAGE': '/home/me/Term.AppImage',
+            'APPDIR': '/tmp/.mount_t',
+          },
+          writable: true,
+        ),
+        InstallKind.portable,
       );
       expect(
         linux('/app/bin/app', env: {'FLATPAK_ID': 'me.app'}),
@@ -171,17 +186,44 @@ void main() {
         installerForPlatform(
           quit: quit,
           os: 'macos',
-          installKind: InstallKind.portable,
+          installKind: InstallKind.translocated,
         ),
         isA<ManualInstaller>(),
       );
       expect(
         installerForPlatform(
           quit: quit,
+          os: 'macos',
+          installKind: InstallKind.portable,
+        ),
+        isA<MacAppInstaller>(),
+      );
+      expect(
+        installerForPlatform(
+          quit: quit,
+          os: 'linux',
+          installKind: InstallKind.system,
+        ),
+        isA<ManualInstaller>(),
+      );
+    });
+
+    test('Linux: a folder install swaps, an AppImage is replaced', () {
+      expect(
+        installerForPlatform(
+          quit: quit,
           os: 'linux',
           installKind: InstallKind.portable,
         ),
-        isA<ManualInstaller>(),
+        isA<LinuxFolderInstaller>(),
+      );
+      expect(
+        installerForPlatform(
+          quit: quit,
+          os: 'linux',
+          installKind: InstallKind.appImage,
+        ),
+        isA<AppImageInstaller>(),
       );
     });
   });

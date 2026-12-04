@@ -1,6 +1,7 @@
 /// The facade: a safe self-update in a few lines.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,7 @@ import 'package:steadfast_downloader/steadfast_downloader.dart'
 
 import 'failure.dart';
 import 'github_release_source.dart';
+import 'install/android_apk_installer.dart';
 import 'install/install_kind.dart';
 import 'install/installer_for_platform.dart';
 import 'install/manual_installer.dart';
@@ -57,7 +59,8 @@ class AppSelfUpdate {
   ///   build number). One that isn't a version means no update is offered.
   /// - [quit] ends the app through its own shutdown (never `exit()`).
   /// - [targets] default to [currentTargets]; [installer] to
-  ///   [installerForPlatform] (with [windowsSwitches] and
+  ///   [AndroidApkInstaller] on Android (pass your own to give it notices)
+  ///   and [installerForPlatform] elsewhere (with [windowsSwitches] and
   ///   [windowsUnattendedSwitches] for the app's Inno Setup);
   ///   [folder] to `<application support>/updates` (a file downloaded
   ///   there goes once its update has started); [downloader] to
@@ -84,11 +87,13 @@ class AppSelfUpdate {
            verifier ?? Ed25519Verifier.forApp(appId, publicKeys: publicKeys),
        installer =
            installer ??
-           installerForPlatform(
-             quit: quit,
-             windowsSwitches: windowsSwitches,
-             windowsUnattendedSwitches: windowsUnattendedSwitches,
-           ),
+           (Platform.isAndroid
+               ? AndroidApkInstaller()
+               : installerForPlatform(
+                   quit: quit,
+                   windowsSwitches: windowsSwitches,
+                   windowsUnattendedSwitches: windowsUnattendedSwitches,
+                 )),
        downloader = downloader ?? SteadfastReleaseDownloader(),
        _folder = folder,
        _recovery = recovery,
@@ -286,7 +291,9 @@ class AppSelfUpdate {
     );
     try {
       _log('installing ${choice.release.version} (${mode.name})');
-      return await installer.install(file, choice.file, mode: mode);
+      final start = await installer.install(file, choice.file, mode: mode);
+      _forgetIfCancelled(choice.release.version, previous);
+      return start;
     } on UpdateFailure {
       // The installer refused before starting: the note would be wrong.
       if (previous == null) {
@@ -296,6 +303,33 @@ class AppSelfUpdate {
       }
       rethrow;
     }
+  }
+
+  StreamSubscription<InstallResult>? _outcome;
+
+  // An installer that reports back (Android): the person cancelling the
+  // system's box means nothing was installed, so the note goes and the
+  // next start doesn't count a failed attempt. A failure stays noted.
+  void _forgetIfCancelled(String version, PendingInstall? previous) {
+    unawaited(_outcome?.cancel());
+    _outcome = installer.results.listen((result) async {
+      if (result.outcome == InstallOutcome.waitingForPerson) return;
+      unawaited(_outcome?.cancel());
+      _outcome = null;
+      if (result.outcome != InstallOutcome.cancelled) return;
+      try {
+        final store = await _store();
+        if ((await store.load())?.version != version) return;
+        if (previous == null) {
+          await store.clear();
+        } else {
+          await store.save(previous);
+        }
+        _log('the install of $version was cancelled');
+      } catch (e) {
+        _log('forgetting the cancelled install failed: $e');
+      }
+    });
   }
 
   /// Call once, early at start: whether the last install landed.
