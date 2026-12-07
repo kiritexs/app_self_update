@@ -116,7 +116,11 @@ path so a download in progress keeps its bytes.
 ### What can happen
 
 - **`check`** returns null when there's nothing newer (or no signed file
-  for this system), or when `currentVersion` isn't a version. When the
+  for this system), or when `currentVersion` isn't a version. A release
+  whose entry isn't signed by one of your keys (or that your own
+  `verifier` throws on) is passed over with a log line, so the newest
+  signed one is offered instead: nobody is offered an update that would
+  be refused at install. When the
   releases can't be read (offline, rate limited, GitHub answering an
   error), it throws `UpdateFailure` at `UpdateStage.check`, with `retryAt`
   for a rate limit: a "Check now" button can say "couldn't reach GitHub"
@@ -163,11 +167,11 @@ Flutter):
 | Part | What it does |
 |---|---|
 | `ReleaseSource`, `GitHubReleaseSource` | lists releases; implement it for your own server |
-| `findUpdate` | the newest release newer than yours with a file for one of your targets, across recent releases |
+| `findUpdate` | the newest release newer than yours with a file for one of your targets, across recent releases; `accept` passes one over (the facade checks the signature there) |
 | `currentTargets()` | this computer's targets, best first |
 | `Ed25519Verifier`, `appReleaseMessage` | the signature check; pass your own message builder to keep an existing scheme |
 | `UpdateFetcher`, `ReleaseDownloader`, `SteadfastReleaseDownloader` | signature, then download, then size and hash |
-| `UpdateInstaller`, `WindowsInnoInstaller`, `ManualInstaller`, `installerForPlatform` | installing, one interface for every platform |
+| `UpdateInstaller`, `WindowsInnoInstaller`, `LinuxFolderInstaller`, `AppImageInstaller`, `MacAppInstaller`, `ManualInstaller`, `installerForPlatform` | installing, one interface for every platform (`AndroidApkInstaller` needs Flutter, so it comes from `app_self_update.dart` only) |
 | `detectInstallKind` | per-user, per-machine, store, package manager, AppImage, portable or translocated |
 | `UpdateRecoveryStore`, `recordInstall`, `checkAfterStart` | did the install land? |
 | `SigningKey`, `signFile` | signing, for your own tools |
@@ -327,6 +331,10 @@ final updater = AppSelfUpdate.github(
 );
 ```
 
+- **One installer for the app's life.** The newest `AndroidApkInstaller`
+  used gets the results; `dispose()` one you no longer need, and with none
+  left the notices take over again (an install waiting for its box still
+  reaches the person).
 - **Releases**: one APK per processor (`android-arm64-v8a`,
   `android-armeabi-v7a`, `android-x86_64`) and/or a universal one
   (`android`); `currentTargets()` tries this processor's first. Give every
