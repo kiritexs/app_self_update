@@ -104,7 +104,7 @@ InstallKind _linux(
   bool Function(String) writable,
   bool Function(String) present,
 ) {
-  if ((env['APPIMAGE'] ?? '').isNotEmpty) return InstallKind.appImage;
+  if (runsAsAppImage(env, exe)) return InstallKind.appImage;
   if ((env['FLATPAK_ID'] ?? '').isNotEmpty || present('/.flatpak-info')) {
     return InstallKind.packaged;
   }
@@ -154,4 +154,16 @@ bool _isWritable(String directory) {
   } catch (_) {
     return false;
   }
+}
+
+/// Whether the program at [executable] runs from an AppImage: `$APPIMAGE`
+/// names the file and the program lies inside the image's mount
+/// (`$APPDIR`). A program started from inside another AppImage (a terminal,
+/// an editor) inherits both variables but runs from elsewhere: not one.
+bool runsAsAppImage(Map<String, String> environment, String executable) {
+  final image = environment['APPIMAGE'] ?? '';
+  final mount = environment['APPDIR'] ?? '';
+  return image.isNotEmpty &&
+      mount.isNotEmpty &&
+      p.posix.isWithin(mount, executable);
 }

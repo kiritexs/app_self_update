@@ -60,6 +60,10 @@ class UpdateChoice {
 /// - [skipped] (the person's "skip this version") is never offered.
 /// - Pre-releases only with [includePrereleases].
 /// - [eligible] is the app's own rule (a staged rollout, say).
+/// - [accept] is asked about each release that has a file for this app,
+///   newest first: false passes it over, as if it weren't there (the facade
+///   checks the signature here, so a release nobody could install is never
+///   offered).
 /// - At most [maxLoads] manifests are read, newest first; one this package
 ///   can't read is passed over.
 /// - Throws [UpdateFailure] at [UpdateStage.check] when the list couldn't
@@ -72,6 +76,7 @@ Future<UpdateChoice?> findUpdate(
   String? skipped,
   bool includePrereleases = false,
   bool Function(UpdateRelease release)? eligible,
+  Future<bool> Function(UpdateChoice choice)? accept,
   int maxLoads = 5,
 }) async {
   if (!isValidVersion(current) || targets.isEmpty) return null;
@@ -98,7 +103,10 @@ Future<UpdateChoice?> findUpdate(
     if (release == null) continue;
     if (eligible != null && !eligible(release)) continue;
     final file = release.fileFor(targets);
-    if (file != null) return UpdateChoice(release, file);
+    if (file == null) continue;
+    final choice = UpdateChoice(release, file);
+    if (accept != null && !await accept(choice)) continue;
+    return choice;
   }
   return null;
 }

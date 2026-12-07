@@ -2,14 +2,32 @@
 library;
 
 import 'dart:ffi' show Abi;
+import 'dart:io' show Platform;
+
+import 'install/install_kind.dart' show runsAsAppImage;
 
 /// The full targets this app can run, best first: `windows-x64`,
 /// `macos-arm64` then `macos-universal`, `linux-x64`, … An empty list on a
 /// system this package doesn't update.
 ///
 /// Read from the running process ([Abi.current]): an x64 build running
-/// emulated on Windows ARM reports x64, and still finds `windows-x64`.
-List<String> currentTargets() => targetsFor(Abi.current());
+/// emulated on Windows ARM reports x64, and still finds `windows-x64`. Run
+/// as an AppImage ([runsAsAppImage]), only AppImage targets (`linux-x64-appimage`,
+/// …): a tarball can't replace an AppImage.
+List<String> currentTargets() {
+  final targets = targetsFor(Abi.current());
+  return Platform.isLinux &&
+          runsAsAppImage(Platform.environment, Platform.resolvedExecutable)
+      ? appImageTargets(targets)
+      : targets;
+}
+
+/// The AppImage targets for the Linux [targets] (`linux-x64` gives
+/// `linux-x64-appimage`).
+List<String> appImageTargets(List<String> targets) => [
+  for (final target in targets)
+    if (target.startsWith('linux-')) '$target-appimage',
+];
 
 /// The targets for [abi], best first (see [currentTargets]).
 List<String> targetsFor(Abi abi) => switch (abi) {

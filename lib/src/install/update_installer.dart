@@ -69,6 +69,11 @@ enum InstallOutcome {
   /// The new version is installed.
   installed,
 
+  /// Android wants its own box tapped (older Android, or a phone that asks
+  /// anyway); `UpdateInstaller.reopenPending` opens it, then the person's
+  /// answer comes.
+  waitingForPerson,
+
   /// The person cancelled it.
   cancelled,
 

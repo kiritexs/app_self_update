@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.2.0
+
+Installing by itself on Android, Linux and macOS, not Windows alone.
+Checked on real machines: a Xiaomi phone (Android 13), an Arch Linux
+desktop, macOS 15, and GitHub's Ubuntu and macOS machines.
+
+**Breaking** (for 0.1.0 apps on Android, Linux and macOS):
+
+- Linux and macOS now install by themselves instead of opening the file for
+  the person. The release file must be the kind the installer expects: a
+  `.tar.gz` (or, for an AppImage install, an AppImage under its own
+  `linux-<arch>-appimage` target) on Linux, a `.dmg` holding an `.app` with
+  the same name and bundle identifier on macOS. Anything else is refused at
+  install (`UpdateStage.install`).
+- An app run as an AppImage now looks for `linux-<arch>-appimage` releases
+  only.
+- Android now installs (0.1.0 only told the app): declare the two install
+  permissions (README, "Android").
+- `InstallOutcome` has a new value, `waitingForPerson`: an exhaustive
+  `switch` on it needs a case.
+
+- Android installs by itself: `AndroidApkInstaller` (a `PackageInstaller`
+  session; no tap on Android 12+ for an unattended install, Android's own
+  box when the person asks), with optional "ready" and "updated" notices in
+  the app's words. The package is now a Flutter plugin (Kotlin on Android,
+  plain Dart on the desktops). The app declares the install permissions
+  itself; an app installed from Google Play is unsupported.
+- `InstallOutcome.waitingForPerson`: Android wants its box tapped.
+- Android, tested on a Xiaomi (Android 13, MIUI): a silent install the phone
+  refuses ("Permission denied", ABORTED with no box shown) is a failure with
+  the "ready" notice, not a cancel; "updated" shows even when the phone holds
+  back `MY_PACKAGE_REPLACED`; each session's outcome is logged
+  (`adb logcat -s AppSelfUpdate`).
+- Linux installs by itself: `LinuxFolderInstaller` (a checked `.tar.gz`
+  unpacked beside the app's folder, swapped once the app has quit, the old
+  folder put back if that fails, then reopened) and `AppImageInstaller`
+  (the file at `$APPIMAGE` replaced). AppImage releases use their own
+  targets (`linux-x64-appimage`). Uses `package:archive`.
+- macOS installs by itself: `MacAppInstaller` (the `.app` from a `.dmg`,
+  the same bundle identifier, copied with `ditto --noqtn`, verified with
+  `codesign`, swapped once the app has quit and reopened), no paid
+  Developer ID needed.
+- The swap runs in a small `sh` helper after the app has quit; the old copy
+  stays until the new version's `confirmStart()`.
+- `check()` offers only a release whose entry is signed by one of the
+  app's keys: an unsigned or wrongly signed one is passed over (as is one
+  an app's own `ReleaseVerifier` throws on), so it is
+  never offered daily and then refused at install. `findUpdate` gained an
+  `accept` callback for that, and `installerForPlatform` an `executable`.
+- macOS: every install goes to `MacAppInstaller`, whose `readiness()`
+  names the reason (a copy run from a disk image, a translocated app, the
+  Mac App Store, a folder it can't write). It used to be the manual
+  installer's "can't tell how it was installed". An app calling
+  `install()` on macOS without checking `readiness()` now gets an
+  `UpdateFailure` instead of the file opened for the person.
+
 ## 0.1.0
 
 - First release. Installs by itself on Windows (a per-user Inno Setup

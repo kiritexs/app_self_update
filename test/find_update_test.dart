@@ -159,6 +159,40 @@ void main() {
       isNull,
     );
   });
+
+  test('a release accept passes over makes way for an older one', () async {
+    final source = _Source({
+      '1.3.0': (['windows-x64'], false),
+      '1.2.0': (['windows-x64'], false),
+    });
+    final asked = <String>[];
+
+    final choice = await findUpdate(
+      source,
+      targets: ['windows-x64'],
+      current: '1.0.0',
+      accept: (c) async {
+        asked.add(c.release.version);
+        return c.release.version != '1.3.0';
+      },
+    );
+
+    expect(choice!.release.version, '1.2.0');
+    expect(asked, ['1.3.0', '1.2.0']);
+  });
+
+  test('nothing accepted is nothing offered', () async {
+    final choice = await findUpdate(
+      _Source({
+        '1.3.0': (['windows-x64'], false),
+      }),
+      targets: ['windows-x64'],
+      current: '1.0.0',
+      accept: (_) async => false,
+    );
+
+    expect(choice, isNull);
+  });
 }
 
 class _Offline implements ReleaseSource {

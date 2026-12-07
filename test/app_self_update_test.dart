@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -88,8 +89,11 @@ class _Installer implements UpdateInstaller {
   @override
   Future<bool> reopenPending() async => false;
 
+  /// What the installer reports back (Android's, say).
+  final outcomes = StreamController<InstallResult>.broadcast();
+
   @override
-  Stream<InstallResult> get results => const Stream.empty();
+  Stream<InstallResult> get results => outcomes.stream;
 
   @override
   Future<void> confirmStarted() async => confirmed++;
@@ -149,6 +153,7 @@ void main() {
     _Installer? installer,
     _Downloader? downloader,
     List<UpdateRelease>? releases,
+    void Function(String)? log,
   }) => AppSelfUpdate(
     source: _Feed(releases ?? [release]),
     appId: 'my_app',
@@ -160,6 +165,7 @@ void main() {
     downloader: downloader ?? _Downloader(),
     folder: Directory('${dir.path}/updates'),
     recovery: store,
+    log: log,
   );
 
   test('the whole flow: check, download, install, then confirm', () async {
@@ -245,7 +251,12 @@ void main() {
       recovery: store,
     );
 
-    final update = (await app.check())!;
+    // check() never offers it (its own test below), so the choice comes
+    // from elsewhere: download checks the signature again regardless.
+    final update = UpdateChoice(
+      release,
+      release.fileFor(const ['windows-x64'])!,
+    );
     await expectLater(app.download(update), _stage(UpdateStage.signature));
     expect(downloader.calls, 0);
   });
@@ -470,4 +481,81 @@ void main() {
     expect(file.existsSync(), isTrue);
     expect(note.existsSync(), isFalse);
   });
+
+  test('the person cancelling the system\'s box forgets the note', () async {
+    final installer = _Installer();
+    final app = updater(installer: installer);
+    final update = (await app.check())!;
+    final file = await app.download(update);
+    await app.install(update, file);
+    expect(store.pending, isNotNull);
+
+    installer.outcomes.add(
+      const InstallResult(InstallOutcome.waitingForPerson),
+    );
+    await pumpEventQueue();
+    expect(store.pending, isNotNull);
+    installer.outcomes.add(const InstallResult(InstallOutcome.cancelled));
+    await pumpEventQueue();
+
+    expect(store.pending, isNull);
+  });
+
+  test('a failed install stays noted for the next start', () async {
+    final installer = _Installer();
+    final app = updater(installer: installer);
+    final update = (await app.check())!;
+    final file = await app.download(update);
+    await app.install(update, file);
+
+    installer.outcomes.add(
+      const InstallResult(InstallOutcome.failed, reason: 'incompatible'),
+    );
+    await pumpEventQueue();
+
+    expect(store.pending?.version, '1.3.0');
+  });
+
+  test('a release signed by another key is never offered', () async {
+    final other = await SigningKey.generate();
+    final lines = <String>[];
+
+    final choice = await updater(
+      keys: [await other.publicKey()],
+      log: lines.add,
+    ).check();
+
+    expect(choice, isNull);
+    expect(lines.join(' '), contains('not signed by a trusted key'));
+  });
+
+  test("an app's verifier that throws passes the release over", () async {
+    final lines = <String>[];
+
+    final choice = await AppSelfUpdate(
+      source: _Feed([release]),
+      appId: 'my_app',
+      publicKeys: [publicKey],
+      verifier: const _Throwing(),
+      currentVersion: '1.2.0',
+      quit: () async {},
+      targets: const ['windows-x64'],
+      installer: _Installer(),
+      downloader: _Downloader(),
+      folder: Directory('${dir.path}/updates'),
+      recovery: store,
+      log: lines.add,
+    ).check();
+
+    expect(choice, isNull);
+    expect(lines.join(' '), contains("signature couldn't be read"));
+  });
+}
+
+class _Throwing implements ReleaseVerifier {
+  const _Throwing();
+
+  @override
+  Future<bool> verify(UpdateRelease release, UpdateFile file) =>
+      throw const FormatException('bad signature');
 }
