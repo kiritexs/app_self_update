@@ -8,7 +8,8 @@ import 'update_flow.dart';
 /// signed file is downloaded, checked and installed silently, and the app
 /// reopens on the new version. When that can't happen (no signed file for
 /// this computer, an install the app can't update), it opens the link in
-/// the browser, as the gate does by default.
+/// the browser, as the gate does by default; never for a release whose
+/// signature failed ([AppSelfUpdate.unverifiedVersion]).
 class SelfUpdateCard extends StatefulWidget {
   const SelfUpdateCard({super.key, required this.data, required this.updater});
 
@@ -79,21 +80,38 @@ class _SelfUpdateCardState extends State<SelfUpdateCard> {
                   ),
                 // News (closing to install) in the usual colour; only a
                 // problem in the error colour, with the browser as the way on.
-                if (_outcome case (message: final news, problem: false))
+                if (_outcome case (
+                  message: final news,
+                  problem: false,
+                  unverified: _,
+                ))
                   Text(news),
-                if (_outcome case (message: final problem, problem: true)) ...[
+                if (_outcome case (
+                  message: final problem,
+                  problem: true,
+                  unverified: final unverified,
+                )) ...[
                   Text(
                     problem,
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: data.hasDownloadTarget ? data.onUpdate : null,
-                    child: Text(
-                      'Open the download in the browser'
-                      '${data.downloadHost == null ? '' : ' (${data.downloadHost})'}',
+                  // The gate's link is the offered release's own file: never
+                  // for a release that failed its signature. The repository's
+                  // list instead, from the app's own owner and repo.
+                  if (unverified)
+                    if (widget.updater.releasesPage case final page?)
+                      SelectableText('Releases: $page')
+                    else
+                      const SizedBox.shrink()
+                  else
+                    TextButton(
+                      onPressed: data.hasDownloadTarget ? data.onUpdate : null,
+                      child: Text(
+                        'Open the download in the browser'
+                        '${data.downloadHost == null ? '' : ' (${data.downloadHost})'}',
+                      ),
                     ),
-                  ),
                 ],
                 const SizedBox(height: 16),
                 // Wraps onto more lines when narrow or with large text.

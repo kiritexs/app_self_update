@@ -15,6 +15,15 @@ void main() {
     expect(isValidVersion('1.2.0-beta'), isFalse);
   });
 
+  test('a part too large for an integer is not a version, not a crash', () {
+    const huge = '99999999999999999999.0';
+    expect(isValidVersion(huge), isFalse);
+    expect(parseVersion(huge), isEmpty);
+    expect(versionLt('1.0.0', huge), isFalse);
+    expect(versionFromTag('v$huge'), isNull);
+    expect(isValidVersion('9223372036854775807.1'), isTrue);
+  });
+
   test('tags: a leading v is dropped, anything else must be a version', () {
     expect(versionFromTag('v1.3.0'), '1.3.0');
     expect(versionFromTag('1.3.0'), '1.3.0');

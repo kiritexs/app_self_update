@@ -51,7 +51,7 @@ work together (see "Use together").
 
 ```yaml
 dependencies:
-  app_self_update: ^0.2.0
+  app_self_update: ^0.2.1
 ```
 
 ## Quick start
@@ -89,7 +89,14 @@ try {
   showCouldNotLook(e.retryAt);          // offline or rate limited: not "up to date"
   return;
 }
-if (update == null) return;             // up to date
+if (update == null) {
+  // Up to date, unless this copy found a newer release its keys don't
+  // verify (a wrong key in this build, or a tampered release). Never
+  // offered, and not an update to fetch by hand either: say this copy
+  // can't verify it, and to reinstall from you if it keeps happening.
+  if (updater.unverifiedVersion != null) showCannotVerify();
+  return;
+}
 
 // Show your own notice; when the person agrees:
 if (await updater.readiness() is InstallUnsupported) {
@@ -126,6 +133,23 @@ path so a download in progress keeps its bytes.
   for a rate limit: a "Check now" button can say "couldn't reach GitHub"
   instead of "up to date", and a background check can just wait for the
   next one.
+- **`unverifiedVersion`** tells a null `check` apart: "up to date", or
+  "this copy found a newer release none of your keys verifies". That
+  second one is a wrong or missing public key in your build, or a release
+  someone tampered with, and the two look the same from inside the app.
+  So don't present it as an update to fetch by hand (a tampered release
+  wants exactly that): say this copy can't verify it, and to reinstall
+  from you if it keeps happening, best on "Check now" rather than as a
+  background notice. Never link to that release or offer the gate's link
+  for it. Read it right after `check` returns.
+- **`releasesPage`** is the repository's releases list for
+  `AppSelfUpdate.github`, its address built from your `owner` and `repo`,
+  never from release data. Its content isn't vetted (it lists every
+  release), so your own website is the better place to send people for a
+  reinstall, if you have one. Keep a plain link to one of them in your
+  app, one that doesn't depend on `check`: the way out when the updater
+  itself can't help (a bug in the version people run can only be fixed by
+  an update). Open it with whatever your app opens links with.
 - **`AppSelfUpdate.github(clientFactory: …)`** (a proxy, your own
   certificates) serves the release list and, unless you pass your own
   `downloader`, the download too.
@@ -151,6 +175,8 @@ path so a download in progress keeps its bytes.
 - **`openManually(update, file)`** hands the file (or, without one, the
   release page) to the person: the fallback after failures. For an install
   the app can't update (a store, a package manager) it opens only the page.
+  Desktop only: on Android, open `update.release.page` (or `releasesPage`)
+  with your app's own link opener.
 
 Every failure throws `UpdateFailure` with a stage: `signature`, `download`
 (with the file's `host`), `size`, `sha256`, `permission`, `unsupported`,
@@ -269,7 +295,11 @@ the card (optional or forced, held even offline) and this package installs:
 2. Draw the card with the gate's `cardBuilder`, and on "Update now" call
    `updater.check()`, `download()` and `install()` instead of opening the
    link. Keep the gate's link as the fallback when there is no signed file
-   for this computer or `readiness()` is `InstallUnsupported`.
+   for this computer or `readiness()` is `InstallUnsupported`, but never
+   when `updater.unverifiedVersion` is set (after `check()` returned null,
+   or is that same version): the gate's link is that release's own file,
+   which failed its signature. Say this copy can't verify it instead
+   (the example's `update_flow.dart` shows both).
 
 Forced updates are the gate's: it reads a hidden marker in the release
 notes, `<!-- update: {"minimumVersion": "1.2.0"} -->`. This package doesn't

@@ -4,13 +4,24 @@ library;
 final RegExp _versionRe = RegExp(r'^\d+(\.\d+)*$');
 
 /// Whether [raw] is a well-formed dotted version (`1`, `1.2`, `1.2.0`).
-bool isValidVersion(String? raw) =>
-    raw != null && _versionRe.hasMatch(raw.trim());
+/// A part too large for an integer makes it not one: a stray tag like
+/// `v99999999999999999999` is skipped, not a crash in every check.
+bool isValidVersion(String? raw) => _parts(raw) != null;
 
 /// The numbers of a dotted version, or an empty list when it isn't one.
-List<int> parseVersion(String? raw) {
-  if (!isValidVersion(raw)) return const [];
-  return [for (final part in raw!.trim().split('.')) int.parse(part)];
+List<int> parseVersion(String? raw) => _parts(raw) ?? const [];
+
+List<int>? _parts(String? raw) {
+  if (raw == null) return null;
+  final text = raw.trim();
+  if (!_versionRe.hasMatch(text)) return null;
+  final parts = <int>[];
+  for (final part in text.split('.')) {
+    final n = int.tryParse(part);
+    if (n == null) return null;
+    parts.add(n);
+  }
+  return parts;
 }
 
 /// Whether version [a] is lower than [b], part by part, missing parts

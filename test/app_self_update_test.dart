@@ -13,11 +13,16 @@ class _Feed implements ReleaseSource {
 
   final List<UpdateRelease> releases;
 
+  /// The list can't be read, as when offline.
+  var offline = false;
+
   @override
-  Future<List<ReleaseListing>> list() async => [
-    for (final release in releases)
-      ReleaseListing(version: release.version, load: () async => release),
-  ];
+  Future<List<ReleaseListing>> list() async => offline
+      ? throw const UpdateFailure(UpdateStage.check, 'offline')
+      : [
+          for (final release in releases)
+            ReleaseListing(version: release.version, load: () async => release),
+        ];
 }
 
 /// Writes the installer's bytes, or answers [end].
@@ -529,6 +534,191 @@ void main() {
     expect(lines.join(' '), contains('not signed by a trusted key'));
   });
 
+  group('unverifiedVersion', () {
+    // A release of [version] signed by [by].
+    Future<UpdateRelease> signedBy(SigningKey by, String version) async {
+      final file = File('${dir.path}/App-Setup-$version.exe')
+        ..writeAsBytesSync(_installer);
+      final entry = await signFile(
+        key: by,
+        message: appReleaseMessage('my_app'),
+        target: 'windows-x64',
+        version: version,
+        file: file,
+      );
+      return ReleaseManifest(files: {'windows-x64': entry}).toRelease(
+        version: version,
+        assets: {entry.name: Uri.parse('https://github.com/me/app/x.exe')},
+      );
+    }
+
+    test('null when the update offered is signed', () async {
+      final app = updater();
+
+      expect(await app.check(), isNotNull);
+      expect(app.unverifiedVersion, isNull);
+    });
+
+    test('null when up to date', () async {
+      final app = updater(current: '1.3.0');
+
+      expect(await app.check(), isNull);
+      expect(app.unverifiedVersion, isNull);
+    });
+
+    test("the newest version when none is signed by the app's keys: "
+        "a newer version is out, not 'up to date'", () async {
+      final other = await SigningKey.generate();
+      final app = updater(
+        keys: [await other.publicKey()],
+        releases: [await signedBy(key, '1.4.0'), release],
+      );
+
+      expect(await app.check(), isNull);
+      expect(app.unverifiedVersion, '1.4.0');
+    });
+
+    test('set beside an older signed release that is offered', () async {
+      final other = await SigningKey.generate();
+      final app = updater(releases: [await signedBy(other, '1.4.0'), release]);
+
+      final choice = await app.check();
+
+      expect(choice!.release.version, '1.3.0');
+      expect(app.unverifiedVersion, '1.4.0');
+    });
+
+    test('a skipped version is never reported', () async {
+      final other = await SigningKey.generate();
+      final app = updater(keys: [await other.publicKey()]);
+
+      expect(await app.check(skipped: '1.3.0'), isNull);
+      expect(app.unverifiedVersion, isNull);
+    });
+
+    test("a version the app's own rule leaves out is never reported", () async {
+      final other = await SigningKey.generate();
+      final app = updater(keys: [await other.publicKey()]);
+
+      expect(await app.check(eligible: (_) => false), isNull);
+      expect(app.unverifiedVersion, isNull);
+    });
+
+    test("set when the app's own verifier throws", () async {
+      final app = AppSelfUpdate(
+        source: _Feed([release]),
+        appId: 'my_app',
+        publicKeys: [publicKey],
+        verifier: const _Throwing(),
+        currentVersion: '1.2.0',
+        quit: () async {},
+        targets: const ['windows-x64'],
+        installer: _Installer(),
+        downloader: _Downloader(),
+        folder: Directory('${dir.path}/updates'),
+        recovery: store,
+      );
+
+      expect(await app.check(), isNull);
+      expect(app.unverifiedVersion, '1.3.0');
+    });
+
+    test('the newest, whatever order the source lists them in', () async {
+      final other = await SigningKey.generate();
+      final app = updater(releases: [release, await signedBy(other, '1.4.0')]);
+
+      final choice = await app.check();
+
+      expect(choice!.release.version, '1.3.0');
+      expect(app.unverifiedVersion, '1.4.0');
+    });
+
+    test(
+      'an older check finishing after a newer one leaves its answer',
+      () async {
+        final other = await SigningKey.generate();
+        final feed = _HeldFeed([release]);
+        final app = AppSelfUpdate(
+          source: feed,
+          appId: 'my_app',
+          publicKeys: [await other.publicKey()],
+          currentVersion: '1.2.0',
+          quit: () async {},
+          targets: const ['windows-x64'],
+          installer: _Installer(),
+          downloader: _Downloader(),
+          folder: Directory('${dir.path}/updates'),
+          recovery: store,
+        );
+
+        // A background check that skips 1.3.0, then "Check now" that doesn't.
+        final background = app.check(skipped: '1.3.0');
+        final now = app.check();
+        feed.release(1);
+        await now;
+        expect(app.unverifiedVersion, '1.3.0');
+
+        feed.release(0);
+        await background;
+        expect(app.unverifiedVersion, '1.3.0');
+      },
+    );
+
+    test('each check starts afresh, a failed one included', () async {
+      final other = await SigningKey.generate();
+      final feed = _Feed([release]);
+      final app = AppSelfUpdate(
+        source: feed,
+        appId: 'my_app',
+        publicKeys: [await other.publicKey()],
+        currentVersion: '1.2.0',
+        quit: () async {},
+        targets: const ['windows-x64'],
+        installer: _Installer(),
+        downloader: _Downloader(),
+        folder: Directory('${dir.path}/updates'),
+        recovery: store,
+      );
+      await app.check();
+      expect(app.unverifiedVersion, '1.3.0');
+
+      feed.offline = true;
+      await expectLater(app.check(), _stage(UpdateStage.check));
+      expect(app.unverifiedVersion, isNull);
+
+      feed.offline = false;
+      await app.check();
+      expect(app.unverifiedVersion, '1.3.0');
+    });
+  });
+
+  group('releasesPage', () {
+    test("GitHub's releases list, from the app's own owner and repo", () {
+      final app = AppSelfUpdate.github(
+        owner: 'me',
+        repo: 'my_app',
+        appId: 'my_app',
+        publicKeys: [publicKey],
+        currentVersion: '1.2.0',
+        quit: () async {},
+        targets: const ['windows-x64'],
+        installer: _Installer(),
+        downloader: _Downloader(),
+        folder: Directory('${dir.path}/updates'),
+        recovery: store,
+      );
+
+      expect(
+        app.releasesPage,
+        Uri.parse('https://github.com/me/my_app/releases'),
+      );
+    });
+
+    test('null for a source of its own', () {
+      expect(updater().releasesPage, isNull);
+    });
+  });
+
   test("an app's verifier that throws passes the release over", () async {
     final lines = <String>[];
 
@@ -550,6 +740,34 @@ void main() {
     expect(choice, isNull);
     expect(lines.join(' '), contains("signature couldn't be read"));
   });
+}
+
+/// Each list() waits until [release] lets that call (0 for the first) go.
+class _HeldFeed implements ReleaseSource {
+  _HeldFeed(this.releases);
+
+  final List<UpdateRelease> releases;
+  final _holds = <Completer<void>>[];
+
+  Completer<void> _hold(int call) {
+    while (_holds.length <= call) {
+      _holds.add(Completer<void>());
+    }
+    return _holds[call];
+  }
+
+  void release(int call) => _hold(call).complete();
+
+  var _calls = 0;
+
+  @override
+  Future<List<ReleaseListing>> list() async {
+    await _hold(_calls++).future;
+    return [
+      for (final r in releases)
+        ReleaseListing(version: r.version, load: () async => r),
+    ];
+  }
 }
 
 class _Throwing implements ReleaseVerifier {

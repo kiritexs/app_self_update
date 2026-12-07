@@ -113,11 +113,13 @@ Future<void> _withoutClicks(
   if (!install) {
     try {
       final choice = await updater.check();
+      final unverified = updater.unverifiedVersion;
       _log(
         choice == null
             ? 'updater: no signed update'
             : 'updater: ${choice.release.version} (${choice.file.name})',
       );
+      if (unverified != null) _log('updater: $unverified failed its signature');
     } on UpdateFailure catch (failure) {
       _log('updater: could not look ($failure)');
     }

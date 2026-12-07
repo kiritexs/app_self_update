@@ -205,7 +205,8 @@ class AppSelfUpdate {
   ///
   /// Only a release whose entry is signed by one of the app's keys is
   /// offered: an unsigned or wrongly signed one is passed over (with a
-  /// line in the log), and an older signed release may be offered instead.
+  /// line in the log, and in [unverifiedVersion]), and an older signed
+  /// release may be offered instead.
   ///
   /// Throws [UpdateFailure] at [UpdateStage.check] when the releases
   /// couldn't be read (offline, rate limited: [UpdateFailure.retryAt]), so
@@ -215,10 +216,15 @@ class AppSelfUpdate {
     bool includePrereleases = false,
     bool Function(UpdateRelease release)? eligible,
   }) async {
+    // Only the check started last writes [unverifiedVersion]: an older one
+    // finishing later (a background check beside "Check now") doesn't.
+    final run = ++_checks;
+    _unverified = null;
     if (!isValidVersion(currentVersion)) {
       _log('the running version "$currentVersion" is not a version');
       return null;
     }
+    String? passedOver;
     final choice = await findUpdate(
       source,
       targets: targets,
@@ -230,20 +236,20 @@ class AppSelfUpdate {
       // whose entry isn't signed by one of the app's keys could never be
       // installed, so offering it daily only wastes the person's taps.
       accept: (choice) async {
+        final version = choice.release.version;
         try {
           if (await verifier.verify(choice.release, choice.file)) return true;
+          _log('$version is not signed by a trusted key: passed over');
         } catch (e) {
           // An app's own verifier that throws: as untrusted, not a crash.
-          _log("${choice.release.version}'s signature couldn't be read: $e");
-          return false;
+          _log("$version's signature couldn't be read: $e");
         }
-        _log(
-          '${choice.release.version} is not signed by a trusted key: '
-          'passed over',
-        );
+        // Newest first, so the first one passed over is the newest.
+        passedOver ??= version;
         return false;
       },
     );
+    if (run == _checks) _unverified = passedOver;
     _log(
       choice == null
           ? 'no update for $currentVersion'
@@ -251,6 +257,45 @@ class AppSelfUpdate {
     );
     return choice;
   }
+
+  String? _unverified;
+  var _checks = 0;
+
+  /// The newest version the last [check] passed over because its entry
+  /// isn't signed by one of the app's keys (or the app's own [verifier]
+  /// threw on it), or null. Read it right after [check] returns: it is
+  /// null while a check runs and after one that throws.
+  ///
+  /// With [check] returning null, it tells "up to date" from "this copy
+  /// found a newer release it can't verify": a wrong or missing public key
+  /// in this build, or a release someone tampered with. Either way, don't
+  /// present it as an update to fetch by hand, since a tampered release
+  /// would want exactly that: say this copy can't verify it, and that if
+  /// it keeps happening the app should be reinstalled from its publisher
+  /// (best on "Check now", not as a background notice). The release itself
+  /// is never offered or linked to. It may also be set when [check] offered
+  /// an older, signed release.
+  ///
+  /// A file whose entry can't be read at all (a malformed signature, a
+  /// manifest of an unknown schema) counts as no file for this system, so
+  /// it isn't reported here.
+  String? get unverifiedVersion => _unverified;
+
+  /// The repository's releases list on GitHub, for a link the person can
+  /// always use (whenever the updater can't help); null when [source] isn't
+  /// a [GitHubReleaseSource].
+  ///
+  /// Its address is built from the app's own `owner` and `repo`, never
+  /// from release data, so a release can't change where it leads. Its
+  /// content isn't vetted: it lists every release, a tampered one included.
+  /// An app with its own website may prefer that.
+  Uri? get releasesPage => switch (source) {
+    GitHubReleaseSource(:final owner, :final repo) => Uri.https(
+      'github.com',
+      '/$owner/$repo/releases',
+    ),
+    _ => null,
+  };
 
   /// The trusted, checked file for [choice] in the updates folder: the
   /// signature first, then the download (resumed if a part is there), then
@@ -510,7 +555,9 @@ class AppSelfUpdate {
   /// Hands [file] (or, without one, the release page) to the person to
   /// install by hand: the fallback after failures. When this install can't
   /// be updated by the app (a store, a package manager), only the release
-  /// page is opened, never a file.
+  /// page is opened, never a file. Desktop only: on Android it throws
+  /// [UpdateFailure]; open `choice.release.page` with the app's own link
+  /// opener there.
   Future<InstallStart> openManually(UpdateChoice choice, [File? file]) async {
     final manual = _manual;
     final installable = (await installer.readiness()) is! InstallUnsupported;

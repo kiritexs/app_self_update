@@ -36,6 +36,21 @@ class _Source implements ReleaseSource {
 }
 
 void main() {
+  test('a stray tag too large to read is skipped, not a crash', () async {
+    final source = _Source({
+      '1.0.1': (['windows-x64'], false),
+      '99999999999999999999.0': (['windows-x64'], false),
+    });
+
+    final choice = await findUpdate(
+      source,
+      targets: ['windows-x64'],
+      current: '1.0.0',
+    );
+
+    expect(choice!.release.version, '1.0.1');
+  });
+
   test('the newest newer release with this target is chosen', () async {
     final source = _Source({
       '1.0.0': (['windows-x64'], false),

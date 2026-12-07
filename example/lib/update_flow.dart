@@ -3,8 +3,10 @@ import 'package:remote_update_gate/remote_update_gate.dart';
 
 /// How [installOffered] ended: a [message] for the person, and whether it
 /// is a [problem] (then the browser link is the way on) or news (the app
-/// is closing to install, or the installer is open).
-typedef UpdateAttempt = ({String message, bool problem});
+/// is closing to install, or the installer is open). [unverified]: the
+/// newer release isn't signed by a key this app trusts, so the gate's link
+/// (that release's own file) must not be offered either.
+typedef UpdateAttempt = ({String message, bool problem, bool unverified});
 
 /// Downloads, checks and installs the update the gate offered ([offered]),
 /// for the card and for `--update-now`. A silent install quits the app and
@@ -14,14 +16,30 @@ Future<UpdateAttempt> installOffered(
   required String? offered,
   void Function(int got, int total)? onProgress,
 }) async {
-  UpdateAttempt problem(String message) => (message: message, problem: true);
-  UpdateAttempt news(String message) => (message: message, problem: false);
+  UpdateAttempt problem(String message) =>
+      (message: message, problem: true, unverified: false);
+  UpdateAttempt news(String message) =>
+      (message: message, problem: false, unverified: false);
   try {
     final readiness = await updater.readiness();
     if (readiness case InstallUnsupported(:final reason)) {
       return problem('This copy can\'t update itself ($reason).');
     }
     final choice = await updater.check();
+    // A newer release none of the app's keys verifies (a wrong key in this
+    // build, or a tampered release): never installed, never linked to, and
+    // not announced as an update to fetch by hand either.
+    final unverified = updater.unverifiedVersion;
+    if (unverified != null && (choice == null || unverified == offered)) {
+      return (
+        message:
+            "This copy found a newer release it can't verify, so it won't "
+            'install it. If this keeps happening, reinstall the app from '
+            'its publisher.',
+        problem: true,
+        unverified: true,
+      );
+    }
     if (choice == null) {
       return problem(
         'No signed file for this computer in the newest releases.',

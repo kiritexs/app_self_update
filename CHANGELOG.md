@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.1
+
+- `AppSelfUpdate.unverifiedVersion`: the newest version the last `check()`
+  passed over because none of the app's keys verifies it (or the app's own
+  verifier threw on it), or null. A `check()` returning null no longer
+  looks the same for "up to date" and "this copy found a newer release it
+  can't verify" (a wrong or missing public key in the build, or a tampered
+  release). The app can say so, without presenting it as an update to
+  fetch by hand; the unverified release itself is still never offered or
+  linked to. Only the check started last sets it.
+- `AppSelfUpdate.releasesPage`: the repository's releases list for
+  `AppSelfUpdate.github`, its address built from the app's own `owner` and
+  `repo` (never from release data), or null for another source. A link to
+  keep in the app that doesn't depend on `check()`; its content isn't
+  vetted, so an app's own website is better when it has one.
+- A release tag with a number too large for an integer (`v99999999999999999999`)
+  is no longer a version: it is skipped, where it used to make every
+  `check()` throw a `FormatException`.
+- README and example: the quick start handles `unverifiedVersion`; the
+  gate's link is never offered for a release that failed its signature;
+  `openManually` is desktop only (on Android, open the page with the app's
+  own link opener).
+
 ## 0.2.0
 
 Installing by itself on Android, Linux and macOS, not Windows alone.
