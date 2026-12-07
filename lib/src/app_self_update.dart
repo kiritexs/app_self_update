@@ -203,6 +203,10 @@ class AppSelfUpdate {
   /// unreadable [currentVersion]). [skipped] is the person's "skip this
   /// version"; [eligible] is the app's own rule (a staged rollout).
   ///
+  /// Only a release whose entry is signed by one of the app's keys is
+  /// offered: an unsigned or wrongly signed one is passed over (with a
+  /// line in the log), and an older signed release may be offered instead.
+  ///
   /// Throws [UpdateFailure] at [UpdateStage.check] when the releases
   /// couldn't be read (offline, rate limited: [UpdateFailure.retryAt]), so
   /// "Check now" can say so instead of "up to date".
@@ -222,6 +226,23 @@ class AppSelfUpdate {
       skipped: skipped,
       includePrereleases: includePrereleases,
       eligible: eligible,
+      // Checked before it is offered, not only at download: a release
+      // whose entry isn't signed by one of the app's keys could never be
+      // installed, so offering it daily only wastes the person's taps.
+      accept: (choice) async {
+        try {
+          if (await verifier.verify(choice.release, choice.file)) return true;
+        } catch (e) {
+          // An app's own verifier that throws: as untrusted, not a crash.
+          _log("${choice.release.version}'s signature couldn't be read: $e");
+          return false;
+        }
+        _log(
+          '${choice.release.version} is not signed by a trusted key: '
+          'passed over',
+        );
+        return false;
+      },
     );
     _log(
       choice == null

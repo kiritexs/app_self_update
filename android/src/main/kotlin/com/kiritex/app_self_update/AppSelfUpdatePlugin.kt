@@ -55,6 +55,11 @@ class AppSelfUpdatePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 listeners.add(this)
                 result.success(true)
             }
+            // Its installer was disposed: results go back to the notices.
+            "unlisten" -> {
+                listeners.remove(this)
+                result.success(true)
+            }
             "readiness" -> result.success(readiness())
             "openSettings" -> result.success(openSettings())
             // Off the main thread, which is also Dart's UI thread: reading

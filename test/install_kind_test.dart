@@ -185,8 +185,8 @@ void main() {
       expect(
         installerForPlatform(
           quit: quit,
-          os: 'macos',
-          installKind: InstallKind.translocated,
+          os: 'linux',
+          installKind: InstallKind.packaged,
         ),
         isA<ManualInstaller>(),
       );
@@ -201,12 +201,43 @@ void main() {
       expect(
         installerForPlatform(
           quit: quit,
+          os: 'macos',
+          installKind: InstallKind.translocated,
+        ),
+        isA<MacAppInstaller>(),
+      );
+      expect(
+        installerForPlatform(
+          quit: quit,
           os: 'linux',
           installKind: InstallKind.system,
         ),
         isA<ManualInstaller>(),
       );
     });
+
+    test(
+      'macOS: the installer says why it refuses a disk-image copy',
+      () async {
+        // Not the manual installer's "can't tell how it was installed".
+        final installer = installerForPlatform(
+          quit: quit,
+          os: 'macos',
+          executable: '/Volumes/My App/My App.app/Contents/MacOS/My App',
+          installKind: InstallKind.unknown,
+        );
+
+        expect(installer, isA<MacAppInstaller>());
+        expect(
+          await installer.readiness(),
+          isA<InstallUnsupported>().having(
+            (r) => r.reason,
+            'reason',
+            contains('disk image'),
+          ),
+        );
+      },
+    );
 
     test('Linux: a folder install swaps, an AppImage is replaced', () {
       expect(

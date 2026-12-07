@@ -51,7 +51,7 @@ work together (see "Use together").
 
 ```yaml
 dependencies:
-  app_self_update: ^0.1.0
+  app_self_update: ^0.2.0
 ```
 
 ## Quick start

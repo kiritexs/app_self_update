@@ -261,12 +261,24 @@ class AndroidApkInstaller implements UpdateInstaller {
   }
 
   /// Stops listening (tests, or an app replacing its installer); a newer
-  /// installer's listening stays.
+  /// installer's listening stays. With none left, the plugin shows its
+  /// notices again instead of reporting to nobody.
   void dispose() {
     if (identical(_listening[_channel.name], this)) {
       _listening.remove(_channel.name);
       _channel.setMethodCallHandler(null);
+      unawaited(_unlisten());
     }
     _results.close();
+  }
+
+  Future<void> _unlisten() async {
+    try {
+      await _channel.invokeMethod<bool>('unlisten');
+    } on MissingPluginException {
+      // No plugin: nothing listens there.
+    } on PlatformException {
+      // An older plugin without it: the engine stays listed until it ends.
+    }
   }
 }

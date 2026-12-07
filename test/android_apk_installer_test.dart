@@ -298,7 +298,21 @@ void main() {
       await nativeSays('installed');
 
       expect(got, [InstallOutcome.installed]);
+      expect(calls.map((c) => c.method), isNot(contains('unlisten')));
     });
+
+    test(
+      'the last installer disposed tells the plugin it stops listening',
+      () async {
+        final installer = AndroidApkInstaller();
+        await installer.readiness();
+
+        installer.dispose();
+        await pumpEventQueue();
+
+        expect(calls.map((c) => c.method), contains('unlisten'));
+      },
+    );
 
     test('unattended, the box is left to the app and the notice', () async {
       final installer = AndroidApkInstaller();

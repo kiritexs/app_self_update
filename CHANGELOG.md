@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Installing by itself on Android, Linux and macOS, not Windows alone.
+Checked on real machines: a Xiaomi phone (Android 13), an Arch Linux
+desktop, macOS 15, and GitHub's Ubuntu and macOS machines.
 
 **Breaking** (for 0.1.0 apps on Android, Linux and macOS):
 
@@ -40,6 +44,17 @@
   Developer ID needed.
 - The swap runs in a small `sh` helper after the app has quit; the old copy
   stays until the new version's `confirmStart()`.
+- `check()` offers only a release whose entry is signed by one of the
+  app's keys: an unsigned or wrongly signed one is passed over (as is one
+  an app's own `ReleaseVerifier` throws on), so it is
+  never offered daily and then refused at install. `findUpdate` gained an
+  `accept` callback for that, and `installerForPlatform` an `executable`.
+- macOS: every install goes to `MacAppInstaller`, whose `readiness()`
+  names the reason (a copy run from a disk image, a translocated app, the
+  Mac App Store, a folder it can't write). It used to be the manual
+  installer's "can't tell how it was installed". An app calling
+  `install()` on macOS without checking `readiness()` now gets an
+  `UpdateFailure` instead of the file opened for the person.
 
 ## 0.1.0
 
